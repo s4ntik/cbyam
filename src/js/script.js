@@ -1,301 +1,464 @@
-document.addEventListener("DOMContentLoaded", function () {
-  const dateOutput = document.getElementById("date");
-  const timeOutput = document.getElementById("time");
-  const countdownDisplay = document.getElementById("countdown-display");
-  const countdown = document.getElementById("countdown");
 
-  let countdownFinished = false;
+document.addEventListener("DOMContentLoaded", () => {
+  // ============================================================
+  // CONFIGURATION
+  // ============================================================
+
+  const API_URL =
+    "https://hypnotist-condone-financial.ngrok-free.dev/data";
+
+  const POLL_INTERVAL = 2000;
+  const MAX_POLL_INTERVAL = 60000;
+  const REQUEST_TIMEOUT = 10000;
+
+  // ============================================================
+  // ELEMENTS
+  // ============================================================
+
+  const $ = (id) => document.getElementById(id);
+
+  const dateOutput = $("date");
+  const timeOutput = $("time");
+  const countdownDisplay = $("countdown-display");
+  const countdown = $("countdown");
+  const siteStatus = $("json-data");
+  const brb = document.querySelector(".brb-class");
+  const end = document.querySelector(".ending-class");
+  const bigTextElement = document.querySelector(".big-text");
+  const smallText2Element = document.querySelector(".small-text2");
+  const timer = document.querySelector(".timer");
+
+  // ============================================================
+  // STATE
+  // ============================================================
+
+  let currentData = null;
+  let pollingDelay = POLL_INTERVAL;
+  let isFetching = false;
   let countdownInterval = null;
+  let countdownTarget = null;
+  let countdownFinished = false;
+  let fetchTimeout = null;
+  let stopped = false;
 
-  // =========================
-  // Helpers
-  // =========================
+  // ============================================================
+  // HELPERS
+  // ============================================================
 
-  const parseBoolean = (value) => {
-    return ["true", "1", "yes"].includes(String(value).toLowerCase());
-  };
-
-  function replaceEmojiShortcodesWithImage(text) {
-    return text || "";
+  function parseBoolean(value) {
+    return ["true", "1", "yes"].includes(
+      String(value).toLowerCase()
+    );
   }
 
-  // =========================
-  // UI Update
-  // =========================
+  function replaceEmojiShortcodesWithImage(text) {
+    // No shortcode conversion is configured, so preserve text as-is.
+    return String(text ?? "");
+  }
+
+  function setVisibility(element, visible, duration = 2000) {
+    if (!element) return;
+
+    element.style.transition =
+      `opacity ${duration}ms linear, visibility 0s`;
+
+    element.style.visibility = visible ? "visible" : "hidden";
+    element.style.opacity = visible ? "1" : "0";
+
+    if (!visible) {
+      element.style.transition =
+        `opacity ${duration}ms linear, visibility 0s ${duration}ms`;
+    }
+  }
+
+  // ============================================================
+  // UPDATE OVERLAY
+  // ============================================================
 
   function updateJsonData(data) {
-    if (!data) {
-      console.error("Data is undefined");
+    if (!data || typeof data !== "object") {
+      console.error("Invalid API response.");
       return;
     }
 
     try {
-      const siteStatus = document.getElementById("json-data");
-      const brb = document.querySelector(".brb-class");
-      const end = document.querySelector(".ending-class");
-      const bigTextElement = document.querySelector(".big-text");
-      const smallText2Element = document.querySelector(".small-text2");
-      const timer = document.querySelector(".timer");
-
-      // Text
-      bigTextElement.innerHTML = replaceEmojiShortcodesWithImage(data["big-text"] || "");
-      smallText2Element.innerHTML = replaceEmojiShortcodesWithImage(data["small-text2"] || "");
-
-      // Site status
-      const username = data.username || "";
-      const site = parseInt(data.site, 10) === 1 ? "CB" : parseInt(data.site, 10) === 2 ? "SC" : "Unknown";
-
-      siteStatus.textContent = `${site}: ${username}`;
-      siteStatus.style.visibility = parseBoolean(data.status) ? "visible" : "hidden";
-
-      // BRB
-      brb.style.visibility = parseBoolean(data.brb) ? "visible" : "hidden";
-      brb.style.opacity = parseBoolean(data.brb) ? "1" : "0";
-      brb.style.transition = parseBoolean(data.brb) ? "opacity 2s linear" : "visibility 0s 2s, opacity 2s linear";
-
-      // Ending
-      end.style.visibility = parseBoolean(data.end) ? "visible" : "hidden";
-      end.style.opacity = parseBoolean(data.end) ? "1" : "0";
-      end.style.transition = parseBoolean(data.end) ? "opacity 2s linear" : "visibility 0s 2s, opacity 2s linear";
-
-      // Timer
-      timer.style.visibility = parseBoolean(data.timer) ? "visible" : "hidden";
-      timer.style.opacity = parseBoolean(data.timer) ? "1" : "0";
-      timer.classList.remove("slide-in", "slide-out");
-      timer.classList.add(parseBoolean(data.timer) ? "slide-out" : "slide-in");
-
-      // Custom opacity
-      if (data["user-opacity"]) {
-        siteStatus.style.opacity = data["user-opacity"];
+      // Text: use textContent to avoid interpreting API text as HTML.
+      if (bigTextElement) {
+        bigTextElement.textContent =
+          replaceEmojiShortcodesWithImage(data["big-text"]);
       }
 
-      // Custom font size
-      if (data["user-size"]) {
-        siteStatus.style.fontSize = data["user-size"];
+      if (smallText2Element) {
+        smallText2Element.textContent =
+          replaceEmojiShortcodesWithImage(data["small-text2"]);
       }
 
-      // Countdown
+      // Site and username.
+      if (siteStatus) {
+        const username = data.username || "";
+        const siteNumber = parseInt(data.site, 10);
+
+        const site =
+          siteNumber === 1
+            ? "CB"
+            : siteNumber === 2
+              ? "SC"
+              : "Unknown";
+
+        siteStatus.textContent = `${site}: ${username}`;
+        siteStatus.style.visibility =
+          parseBoolean(data.status) ? "visible" : "hidden";
+
+        if (data["user-opacity"] !== undefined) {
+          const opacity = Number(data["user-opacity"]);
+
+          if (Number.isFinite(opacity)) {
+            siteStatus.style.opacity = Math.max(
+              0,
+              Math.min(1, opacity)
+            );
+          }
+        }
+
+        if (data["user-size"] !== undefined) {
+          const size = String(data["user-size"]);
+
+          // Accept a numeric pixel size, such as 27px.
+          if (/^\d+(?:\.\d+)?px$/.test(size)) {
+            siteStatus.style.fontSize = size;
+          }
+        }
+      }
+
+      // BRB.
+      setVisibility(brb, parseBoolean(data.brb));
+
+      // Ending.
+      setVisibility(end, parseBoolean(data.end));
+
+      // Timer.
+      if (timer) {
+        const timerEnabled = parseBoolean(data.timer);
+
+        setVisibility(timer, timerEnabled);
+
+        timer.classList.remove("slide-in", "slide-out");
+        timer.classList.add(
+          timerEnabled ? "slide-out" : "slide-in"
+        );
+      }
+
+      // Countdown: only restart when the target actually changes.
       if (data.countdown) {
-        const { year, month, day, hour, minute } = data.countdown;
-        startCountdown(year, month, day, hour, minute);
+        const c = data.countdown;
+
+        const values = [
+          c.year,
+          c.month,
+          c.day,
+          c.hour,
+          c.minute
+        ].map(Number);
+
+        if (values.every(Number.isFinite)) {
+          const [year, month, day, hour, minute] = values;
+
+          const target = new Date(
+            year,
+            month - 1,
+            day,
+            hour,
+            minute,
+            0,
+            0
+          );
+
+          if (!Number.isNaN(target.getTime())) {
+            const targetKey = target.getTime();
+
+            if (targetKey !== countdownTarget) {
+              startCountdown(
+                year,
+                month,
+                day,
+                hour,
+                minute
+              );
+            }
+          }
+        }
       }
     } catch (error) {
-      console.error("Error updating UI:", error);
+      console.error("Error updating overlay:", error);
     }
   }
 
-  // =========================
-  // Fetch Logic - Using ngrok HTTPS URL
-  // =========================
+  // ============================================================
+  // COUNTDOWN
+  // ============================================================
 
-  // YOUR NEW HTTPS URL FROM NGROK
-  const API_URL = "https://hypnotist-condone-financial.ngrok-free.dev/data";
+  function startCountdown(
+    targetYear,
+    targetMonth,
+    targetDay,
+    targetHour,
+    targetMinute
+  ) {
+    if (countdownInterval !== null) {
+      clearInterval(countdownInterval);
+      countdownInterval = null;
+    }
 
-  let currentData = null;
-  let pollingDelay = 5000;
-  let isFetching = false;
+    const targetTime = new Date(
+      targetYear,
+      targetMonth - 1,
+      targetDay,
+      targetHour,
+      targetMinute,
+      0,
+      0
+    );
+
+    countdownTarget = targetTime.getTime();
+    countdownFinished = false;
+
+    if (countdown) {
+      countdown.textContent = "Stream ends in";
+    }
+
+    function renderCountdown() {
+      if (!countdownDisplay) return;
+
+      const timeDiff = targetTime.getTime() - Date.now();
+
+      if (timeDiff <= 0) {
+        if (countdownInterval !== null) {
+          clearInterval(countdownInterval);
+          countdownInterval = null;
+        }
+
+        if (!countdownFinished) {
+          countdownFinished = true;
+
+          if (countdown) {
+            countdown.textContent = "Stream is OVER!";
+          }
+
+          countdownDisplay.textContent =
+            "Thanks to everyone for your Tips, See you next Time!";
+
+          countdownDisplay.style.color = "white";
+        }
+
+        return;
+      }
+
+      const totalSeconds = Math.floor(timeDiff / 1000);
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+
+      countdownDisplay.textContent =
+        `${String(hours).padStart(2, "0")}h ` +
+        `${String(minutes).padStart(2, "0")}m ` +
+        `${String(seconds).padStart(2, "0")}s`;
+
+      countdownDisplay.style.color = "";
+    }
+
+    renderCountdown();
+
+    if (targetTime.getTime() > Date.now()) {
+      countdownInterval = setInterval(renderCountdown, 1000);
+    }
+  }
+
+  // ============================================================
+  // CLOCK
+  // ============================================================
+
+  function updateClock() {
+    const now = new Date();
+
+    if (dateOutput) {
+      dateOutput.textContent = now.toLocaleDateString("en-US", {
+        month: "short",
+        day: "2-digit",
+        year: "numeric"
+      });
+    }
+
+    if (timeOutput) {
+      timeOutput.textContent = now.toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+      });
+    }
+  }
+
+  // ============================================================
+  // FETCH API
+  // ============================================================
 
   async function fetchData() {
-    if (isFetching) return;
+    if (isFetching || stopped) return;
 
     isFetching = true;
 
+    const controller = new AbortController();
+
+    fetchTimeout = setTimeout(() => {
+      controller.abort();
+    }, REQUEST_TIMEOUT);
+
     try {
-      const response = await fetch(`${API_URL}?t=${Date.now()}`, {
+      const response = await fetch(API_URL, {
         method: "GET",
         cache: "no-store",
+        signal: controller.signal,
         headers: {
           "Accept": "application/json",
-		  "ngrok-skip-browser-warning": "true"
+          "ngrok-skip-browser-warning": "true"
         }
       });
 
       if (response.status === 429) {
-        console.warn("Rate limited. Increasing delay...");
-        pollingDelay = Math.min(pollingDelay * 2, 60000);
+        pollingDelay = Math.min(
+          pollingDelay * 2,
+          MAX_POLL_INTERVAL
+        );
+
+        console.warn(
+          `API rate limited. Retrying in ${pollingDelay / 1000}s.`
+        );
+
         return;
       }
 
       if (!response.ok) {
-        throw new Error(`HTTP Error ${response.status}`);
+        throw new Error(`HTTP ${response.status}`);
       }
 
       const data = await response.json();
 
-      // Reset polling delay on success
-      pollingDelay = 5000;
+      // Successful response: return to the normal polling interval.
+      pollingDelay = POLL_INTERVAL;
 
-      // Only update if changed
-      if (JSON.stringify(data) !== JSON.stringify(currentData)) {
-        currentData = data;
+      // Update the overlay only if the JSON data has changed.
+      const serialized = JSON.stringify(data);
+
+      if (serialized !== currentData) {
+        currentData = serialized;
         updateJsonData(data);
-        console.log("Data updated:", new Date().toISOString());
+
+        console.log(
+          "Overlay data updated:",
+          new Date().toLocaleTimeString()
+        );
       }
     } catch (error) {
-      console.warn("Fetch failed:", error);
-      // Slow down after failures
-      pollingDelay = Math.min(pollingDelay * 2, 60000);
-    } finally {
-      isFetching = false;
-      setTimeout(fetchData, pollingDelay);
-    }
-  }
-
-  // =========================
-  // Clock
-  // =========================
-
-  function updateClock() {
-    if (!dateOutput || !timeOutput) {
-      console.error("Missing clock elements");
-      return;
-    }
-
-    const now = new Date();
-
-    dateOutput.innerText = now.toLocaleDateString("en-US", {
-      month: "short",
-      day: "2-digit",
-      year: "numeric",
-    });
-
-    const timeString = now.toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-
-    const match = timeString.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-    
-    if (match) {
-      const hours = match[1];
-      const minutes = match[2];
-      const period = match[3];
-      timeOutput.innerHTML = `${hours}:${minutes} ${period}`;
-    }
-  }
-
-  // =========================
-  // Countdown
-  // =========================
-
-  function startCountdown(targetYear, targetMonth, targetDay, targetHour, targetMinute) {
-    if (countdownInterval) {
-      clearInterval(countdownInterval);
-    }
-
-    countdown.innerText = "Stream ends in";
-
-    const targetTime = new Date(targetYear, targetMonth - 1, targetDay, targetHour, targetMinute, 0);
-
-    if (Date.now() > targetTime.getTime()) {
-      countdown.innerText = "Stream is OVER!";
-      countdownDisplay.innerText = "Thanks everyone for your support!!";
-      countdownDisplay.style.color = "white";
-      return;
-    }
-
-    countdownInterval = setInterval(() => {
-      const now = new Date();
-      const timeDiff = targetTime.getTime() - now.getTime();
-
-      if (timeDiff <= 0) {
-        clearInterval(countdownInterval);
-        countdown.innerText = "Stream is OVER!";
-        countdownDisplay.innerText = "Thanks to everyone for your Tips, See you next Time!";
-        countdownDisplay.style.color = "white";
-        countdownFinished = true;
-        return;
+      if (error.name === "AbortError") {
+        console.warn("API request timed out.");
+      } else {
+        console.warn("API request failed:", error.message);
       }
 
-      const hours = Math.floor((timeDiff / (1000 * 60 * 60)) % 24).toString().padStart(2, "0");
-      const minutes = Math.floor((timeDiff / (1000 * 60)) % 60).toString().padStart(2, "0");
-      const seconds = Math.floor((timeDiff / 1000) % 60).toString().padStart(2, "0");
+      pollingDelay = Math.min(
+        pollingDelay * 2,
+        MAX_POLL_INTERVAL
+      );
+    } finally {
+      clearTimeout(fetchTimeout);
+      fetchTimeout = null;
 
-      countdownDisplay.innerHTML = `${hours}h ${minutes}m ${seconds}s`;
-    }, 1000);
+      isFetching = false;
+
+      if (!stopped) {
+        setTimeout(fetchData, pollingDelay);
+      }
+    }
   }
 
-  // =========================
-  // Bounce Animation
-  // =========================
+  // ============================================================
+  // BOUNCING JSON DATA
+  // ============================================================
 
   function bounceJsonData() {
-    const jsonData =
-      document.getElementById("json-data");
-
-    if (!jsonData) {
-      console.error(
-        "#json-data not found"
-      );
-
+    if (!siteStatus) {
+      console.warn("#json-data element not found; skipping bounce.");
       return;
     }
 
     let x = 0;
     let y = 0;
-
     let xDirection = 1;
     let yDirection = 1;
 
     const speed = 2;
 
     function move() {
-      const parentWidth =
-        window.innerWidth;
+      if (stopped) return;
 
-      const parentHeight =
-        window.innerHeight;
+      const maxX = Math.max(
+        0,
+        window.innerWidth - siteStatus.offsetWidth
+      );
+
+      const maxY = Math.max(
+        0,
+        window.innerHeight - siteStatus.offsetHeight
+      );
 
       x += xDirection * speed;
       y += yDirection * speed;
 
-      if (
-        x <= 0 ||
-        x + jsonData.offsetWidth >= parentWidth
-      ) {
+      if (x <= 0 || x >= maxX) {
+        x = Math.max(0, Math.min(x, maxX));
         xDirection *= -1;
       }
 
-      if (
-        y <= 0 ||
-        y + jsonData.offsetHeight >=
-          parentHeight
-      ) {
+      if (y <= 0 || y >= maxY) {
+        y = Math.max(0, Math.min(y, maxY));
         yDirection *= -1;
       }
 
-      jsonData.style.transform =
+      siteStatus.style.transform =
         `translate(${x}px, ${y}px)`;
 
       requestAnimationFrame(move);
     }
 
-    move();
+    requestAnimationFrame(move);
   }
 
-  // =========================
-  // Initialize
-  // =========================
+  // ============================================================
+  // INITIALIZE
+  // ============================================================
 
   function initialize() {
-    try {
-      updateClock();
+    updateClock();
+    setInterval(updateClock, 1000);
 
-      setInterval(updateClock, 1000);
+    // Start the first request immediately.
+    fetchData();
 
-      fetchData();
-
-      bounceJsonData();
-    } catch (error) {
-      console.error(
-        "Initialization error:",
-        error
-      );
-
-      setTimeout(initialize, 2000);
-    }
+    // Start animation once; data updates do not restart it.
+    bounceJsonData();
   }
 
   initialize();
+
+  // Optional cleanup if the page is ever unloaded.
+  window.addEventListener("pagehide", () => {
+    stopped = true;
+
+    if (countdownInterval !== null) {
+      clearInterval(countdownInterval);
+    }
+
+    if (fetchTimeout !== null) {
+      clearTimeout(fetchTimeout);
+    }
+  });
 });
