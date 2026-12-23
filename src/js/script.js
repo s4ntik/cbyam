@@ -24,6 +24,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const siteStatus = $("json-data");
   const brb = document.querySelector(".brb-class");
   const end = document.querySelector(".ending-class");
+  const holidayWish = document.getElementById("holiday-wish");
   const bigTextElement = document.querySelector(".big-text");
   const smallText2Element = document.querySelector(".small-text2");
   const timer = document.querySelector(".timer");
@@ -135,6 +136,17 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // Ending.
       setVisibility(end, parseBoolean(data.end));
+
+      // Holiday wish.
+      if (data.christmas !== undefined) {
+        setVisibility(
+          holidayWish,
+          parseBoolean(data.christmas),
+          500
+        );
+      } else if (holidayWish) {
+        setVisibility(holidayWish, true, 500);
+      }
 
       // Timer.
       if (timer) {

@@ -70,28 +70,12 @@ body {
   display: flex;
   align-items: center;
   font-style: italic;
-  background-image: linear-gradient(
-    to right,
-    #9c4f96,
-    #ff6355,
-    #fba949,
-    #fae442,
-    #8bd448,
-    #2aa8f2,
-    #9c4f96
-  );
+  background-color: var(--main-color);
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: move 55s linear infinite;
   text-shadow: none;
   filter: drop-shadow(-1px 1px 1px black);
-}
-
-@keyframes move {
-  to {
-    background-position: 500vh;
-  }
 }
 
 #countdown-display {
@@ -246,4 +230,100 @@ body {
   height: 1080px;
   position: relative;
   overflow: hidden; /* Hide content outside the boundaries */
+}
+
+/* Holiday wish (bottom-left) */
+#holiday-wish {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  width: 220px;
+  height: 40px;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  text-align: center;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.5);
+  z-index: 1000;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 800;
+  padding: 12px;
+  pointer-events: none;
+}
+
+#holiday-wish::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("https://s10.iimage.su/s/23/th_gnpSWTmx8AryLmR65ej6Hnp2fvNQO267cWAkV8f6K.gif");
+  background-size: 100% auto;
+  background-position: 0% 10%;
+  background-repeat: no-repeat;
+  animation: sledge-bob 3.2s ease-in-out infinite alternate;
+  will-change: background-position;
+  pointer-events: none;
+}
+
+@keyframes sledge-bob {
+  from { background-position: 0% 54%; }
+  to { background-position: 0% 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #holiday-wish::before { animation: none; }
+}
+
+#holiday-wish .greetings {
+  position: relative;
+  width: 100%;
+  height: 48px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#holiday-wish .greetings-list {
+  position: relative;
+  width: 100%;
+  height: 48px;
+}
+
+#holiday-wish .greetings-list span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+  text-transform: uppercase;
+  opacity: 0;
+  animation: greeting-fade 9s linear infinite;
+}
+
+#holiday-wish .greetings .fr { animation-delay: 0s; color: #ffd700; }
+#holiday-wish .greetings .de { animation-delay: 3s; color: #f54747; }
+#holiday-wish .greetings .en { animation-delay: 6s; color: #17910b; font-weight: 900; }
+
+@keyframes greeting-fade {
+  0% { opacity: 0; transform: translateY(6px); }
+  5% { opacity: 1; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(0); }
+  35% { opacity: 0; transform: translateY(-6px); }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #holiday-wish .greetings-list span { animation: none; opacity: 1; }
+}
+
+@media (max-width: 480px) {
+  #holiday-wish { display: none; }
 }
