@@ -305,12 +305,13 @@ body {
   line-height: 1;
   text-transform: uppercase;
   opacity: 0;
-  animation: greeting-fade 9s linear infinite;
+  animation: greeting-fade 12s linear infinite;
 }
 
-#holiday-wish .greetings .fr { animation-delay: 0s; color: #ffd700; }
-#holiday-wish .greetings .de { animation-delay: 3s; color: #f54747; }
-#holiday-wish .greetings .en { animation-delay: 6s; color: #17910b; font-weight: 900; }
+#holiday-wish .greetings .en { animation-delay: 0s; color: #17910b; font-weight: 900; }
+#holiday-wish .greetings .fr { animation-delay: 3s; color: #ffd700; }
+#holiday-wish .greetings .de { animation-delay: 6s; color: #f54747; }
+#holiday-wish .greetings .es { animation-delay: 9s; color: #2f80ed; }
 
 @keyframes greeting-fade {
   0% { opacity: 0; transform: translateY(6px); }
@@ -321,7 +322,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #holiday-wish .greetings-list span { animation: none; opacity: 1; }
+  #holiday-wish .greetings-list span { display: none; }
+  #holiday-wish .greetings-list .en { display: flex; position: static; animation: none; opacity: 1; }
 }
 
 @media (max-width: 480px) {
